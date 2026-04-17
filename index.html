@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generator Laporan Atensi</title>
+    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/pizzip@3.1.0/dist/pizzip.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/docxtemplater@3.28.0/build/docxtemplater.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; padding: 20px; }
+        .container { max-width: 800px; margin: 0 auto; background: white; border-radius: 15px; box-shadow: 0 20px 40px rgba(0,0,0,0.1); overflow: hidden; }
+        .header { background: #4a5568; color: white; padding: 30px; text-align: center; }
+        .header h1 { font-size: 2.2em; margin-bottom: 10px; }
+        .form-section, .preview-section { padding: 40px; }
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 25px; margin-bottom: 30px; }
+        label { display: block; margin-bottom: 8px; font-weight: 600; color: #2d3748; }
+        input, textarea, select, file { width: 100%; padding: 15px; border: 2px solid #e2e8f0; border-radius: 10px; font-size: 16px; transition: border-color 0.3s; }
+        input:focus, textarea:focus { outline: none; border-color: #667eea; box-shadow: 0 0 0 3px rgba(102,126,234,0.1); }
+        textarea { height: 120px; resize: vertical; }
+        .file-upload { position: relative; overflow: hidden; }
+        .file-upload input[type=file] { position: absolute; left: -9999px; }
+        .file-btn { background: #48bb78; color: white; padding: 15px; border-radius: 10px; cursor: pointer; text-align: center; font-weight: 600; transition: background 0.3s; }
+        .file-btn:hover { background: #38a169; }
+        .btn-generate { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 18px 40px; border: none; border-radius: 12px; font-size: 18px; font-weight: 600; cursor: pointer; width: 100%; transition: transform 0.2s; }
+        .btn-generate:hover { transform: translateY(-2px); box-shadow: 0 10px 25px rgba(102,126,234,0.4); }
+        .btn-generate:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+        .preview { background: #f7fafc; border: 2px dashed #cbd5e0; border-radius: 12px; padding: 30px; min-height: 300px; margin-top: 20px; }
+        .preview img { max-width: 100%; height: auto; margin: 20px 0; border-radius: 8px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); }
+        .loading { text-align: center; padding: 40px; }
+        .spinner { border: 4px solid #e2e8f0; border-top: 4px solid #667eea; border-radius: 50%; width: 50px; height: 50px; animation: spin 1s linear infinite; margin: 0 auto 20px; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .error { background: #fed7d7; color: #c53030; padding: 15px; border-radius: 8px; margin: 20px 0; }
+        .download-btns { display: flex; gap: 15px; margin-top: 20px; flex-wrap: wrap; }
+        .download-btn { flex: 1; padding: 12px 20px; background: #48bb78; color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; }
+        .download-btn:hover { background: #38a169; }
+        @media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; } .download-btns { flex-direction: column; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📋 Generator Laporan Atensi</h1>
+            <p>Isi form, pilih template.docx, generate laporan otomatis!</p>
+        </div>
+        
+        <div class="form-section">
+            <form id="laporanForm">
+                <div class="form-grid">
+                    <div>
+                        <label for="namaPetugas">Nama Petugas *</label>
+                        <input type="text" id="namaPetugas" required>
+                    </div>
+                    <div>
+                        <label for="noKamar">No Kamar *</label>
+                        <input type="text" id="noKamar" required>
+                    </div>
+                    <div>
+                        <label for="tanggal">Hari dan Tanggal *</label>
+                        <input type="date" id="tanggal" required onchange="updateHariTanggal()">
+                        <input type="text" id="hariTanggal" readonly placeholder="Hari dan Tanggal akan otomatis terisi">
+                    </div>
+                    <div>
+                        <label for="barangRazia">Barang Hasil Razia (Jumlah) *</label>
+                        <textarea id="barangRazia" required placeholder="Contoh: 
+- Ganja: 5 bungkus
+- Shabu: 2 gram
+- Senjata: 1 pucuk"></textarea>
+                    </div>
+                    <div>
+                        <label>Foto Bukti *</label>
+                        <div class="file-upload">
+                            <input type="file" id="foto" accept="image/*" required>
+                            <div class="file-btn">📷 Pilih Foto Bukti</div>
+                        </div>
+                        <img id="fotoPreview" style="max-width:100%; margin-top:10px; display:none;">
+                    </div>
+                    <div>
+                        <label>Template DOCX *</label>
+                        <div class="file-upload">
+                            <input type="file" id="templateDocx" accept=".docx" required>
+                            <div class="file-btn">📄 Pilih template.docx</div>
+                        </div>
+                    </div>
+                </div>
+                <button type="submit" class="btn-generate" id="generateBtn">🚀 Generate Laporan</button>
+            </form>
+        </div>
+        
+        <div class="preview-section" id="previewSection" style="display:none;">
+            <h3>📄 Preview Laporan</h3>
+            <div class="preview" id="previewContent">
+                <!-- Preview akan muncul di sini -->
+            </div>
+            <div class="download-btns">
+                <button class="download-btn" onclick="downloadDocx()">⬇️ Download DOCX</button>
+                <button class="download-btn" onclick="downloadPdf()">⬇️ Download PDF</button>
+            </div>
+        </div>
+        
+        <div id="loading" class="loading" style="display:none;">
+            <div class="spinner"></div>
+            <p>Memproses laporan...</p>
+        </div>
+        
+        <div id="errorMsg" class="error" style="display:none;"></div>
+    </div>
+
+    <script>
+        // Indonesian days
+        const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+        
+        function updateHariTanggal() {
+            const dateInput = document.getElementById('tanggal');
+            const hariTanggal = document.getElementById('hariTanggal');
+            if (dateInput.value) {
+                const date = new Date(dateInput.value);
+                const dayName = days[date.getDay()];
+                const day = date.getDate();
+                const monthNames = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+                const month = monthNames[date.getMonth()];
+                const year = date.getFullYear();
+                hariTanggal.value = `${dayName}, ${day} ${month} ${year}`;
+            }
+        }
+        
+        // File previews
+        document.getElementById('foto').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    document.getElementById('fotoPreview').src = e.target.result;
+                    document.getElementById('fotoPreview').style.display = 'block';
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+        
+        let templateZip, templateDocx, fotoBase64;
+        
+        document.getElementById('templateDocx').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    templateZip = new PizZip(e.target.result);
+                    templateDocx = new docxtemplater(templateZip, {
+                        paragraphLoop: true,
+                        linebreaks: true,
+                    });
+                };
+                reader.readAsArrayBuffer(file);
+            }
+        });
+        
+        document.getElementById('laporanForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const formData = {
+                nama_petugas: document.getElementById('namaPetugas').value,
+                no_kamar: document.getElementById('noKamar').value,
+                hari_tanggal: document.getElementById('hariTanggal').value,
+                barang_razia: document.getElementById('barangRazia').value,
+                foto_base64: '' // Will be set below
+            };
+            
+            // Get foto base64
+            const fotoFile = document.getElementById('foto').files[0];
+            if (fotoFile) {
+                fotoBase64 = await new Promise(resolve => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(reader.result);
+                    reader.readAsDataURL(fotoFile);
+                });
+                formData.foto_base64 = fotoBase64;
+            }
+            
+            if (!templateDocx) {
+                showError('Pilih template.docx terlebih dahulu!');
+                return;
+            }
+            
+            showLoading(true);
+            try {
+                // Generate preview HTML
+                const previewHtml = generatePreviewHtml(formData);
+                document.getElementById('previewContent').innerHTML = previewHtml;
+                
+                // Render DOCX for download (store globally)
+                templateDocx.render(formData);
+                window.generatedDocxBlob = templateDocx.getZip().generate({
+                    type: 'blob',
+                    mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                });
+                
+                document.getElementById('previewSection').style.display = 'block';
+                document.getElementById('loading').style.display = 'none';
+            } catch (error) {
+                showError('Error: ' + error.message + '. Pastikan template.docx memiliki placeholder {nama_petugas}, {no_kamar}, dll.');
+            }
+        });
+        
+        function generatePreviewHtml(data) {
+            return `
+                <h2>Laporan Atensi</h2>
+                <p><strong>Nama Petugas:</strong> ${data.nama_petugas}</p>
+                <p><strong>No Kamar:</strong> ${data.no_kamar}</p>
+                <p><strong>Hari dan Tanggal:</strong> ${data.hari_tanggal}</p>
+                <p><strong>Barang Hasil Razia:</strong></p>
+                <pre style="background:#f0f0f0;padding:15px;border-radius:5px;">${data.barang_razia}</pre>
+                ${data.foto_base64 ? `<img src="${data.foto_base64}" alt="Foto Bukti" style="max-width:400px;">` : ''}
+            `;
+        }
+        
+        function showLoading(show) {
+            document.getElementById('loading').style.display = show ? 'block' : 'none';
+            document.getElementById('generateBtn').disabled = show;
+        }
+        
+        function showError(msg) {
+            const errorEl = document.getElementById('errorMsg');
+            errorEl.textContent = msg;
+            errorEl.style.display = 'block';
+            setTimeout(() => errorEl.style.display = 'none', 5000);
+            showLoading(false);
+        }
+        
+        window.downloadDocx = function() {
+            saveAs(window.generatedDocxBlob, 'Laporan_Atensi.docx');
+        };
+        
+        window.downloadPdf = async function() {
+            const preview = document.getElementById('previewContent');
+            const canvas = await html2canvas(preview, { scale: 2 });
+            const imgData = canvas.toDataURL('image/png');
+            const { jsPDF } = window.jspdf;
+            const pdf = new jsPDF('p', 'mm', 'a4');
+            const imgWidth = 210;
+            const pageHeight = 295;
+            const imgHeight = (canvas.height * imgWidth) / canvas.width;
+            let heightLeft = imgHeight;
+            let position = 10;
+            
+            pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+            heightLeft -= pageHeight;
+            
+            while (heightLeft >= 0) {
+                position = heightLeft - imgHeight + 10;
+                pdf.addPage();
+                pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+                heightLeft -= pageHeight;
+            }
+            
+            pdf.save('Laporan_Atensi.pdf');
+        };
+    </script>
+</body>
+</html>
